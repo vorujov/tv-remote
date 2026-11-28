@@ -42,7 +42,7 @@ and keyboard on the couch.
 On the TV Mac:
 
 ```bash
-git clone https://github.com/<you>/tv-remote.git
+git clone https://github.com/vorujov/tv-remote.git
 cd tv-remote
 ./install.sh
 ```
