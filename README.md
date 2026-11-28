@@ -47,18 +47,51 @@ cd tv-remote
 ./install.sh
 ```
 
-The installer builds everything into `~/tv-remote`, starts the server at login, and
-prints a link like `http://your-mac.local:8765/r/<secret>/`. Then:
+The installer builds everything into `~/tv-remote` and starts the server, now and at
+every login. Then, **on the Mac, allow it once.** macOS usually asks; if not, open
+Privacy settings (*System Settings → Privacy & Security*, or on macOS 11–12 *System
+Preferences → Security & Privacy → Privacy*):
 
-1. **On the Mac, allow it once** (macOS asks; you can also do it in Privacy settings):
-   - **Accessibility → TVRemote**, so it can move the pointer and press keys.
-   - **Screen Recording → TVRemote**, for the live picture (optional).
-2. **On the phone,** open the link, then *Share → Add to Home Screen*. It launches like an app.
+- **Accessibility → TVRemote**, so it can move the pointer and press keys.
+- **Screen Recording → TVRemote**, for the live picture on the phone (optional).
 
 To update, `git pull` and run `./install.sh` again; permissions stay granted.
 To remove it, run `./uninstall.sh` (add `--purge` to also delete `~/tv-remote`).
 
-### Make the Mac TV-friendly
+## Set up your phone
+
+The remote is a web page served by the Mac, so the phone needs its address once.
+
+**1. Get the link.** The installer ends by printing it, and you can show it again any
+time on the Mac:
+
+```bash
+./link.sh
+```
+
+It looks like `http://your-mac.local:8765/r/3f9c…e1/`. The long last part is a random
+secret that works like a password: without it the page says *Forbidden*. `link.sh` also
+prints a second link with the Mac's IP address, for phones that can't open `.local`
+addresses (some Android phones). The `.local` link keeps working when your router gives
+the Mac a new IP address; the IP link doesn't.
+
+**2. Get it onto the phone,** which must be on the same Wi-Fi as the Mac:
+
+- **iPhone with the same Apple ID as the Mac:** `link.sh` copies the link to the Mac's
+  clipboard, so with Universal Clipboard (Handoff on) you can just paste it into Safari.
+- Or send it to yourself (AirDrop, Messages, a note) or type it.
+
+**3. Add it to the Home Screen,** so it opens full screen like an app, with its own icon:
+
+- **iPhone:** open the link in **Safari**, tap **Share** (the square with an arrow),
+  then **Add to Home Screen** → **Add**. Always open the remote from that icon.
+- **Android:** open the link in **Chrome**, tap **⋮** → **Add to Home screen**
+  (or **Install app**).
+
+That's it: the icon is your remote from now on. If you ever change the secret, delete
+the old icon and add the new link again.
+
+## Make the Mac TV-friendly
 
 These are one-time macOS settings, not part of the installer:
 
@@ -93,7 +126,7 @@ Read this before installing:
 - Every request must carry a random 128-bit secret in the URL. **Anyone on your
   network who has the link can control the Mac**: mouse, keyboard and seeing the
   screen. Treat the link like a password. To get a new one, delete `~/tv-remote/secret`
-  and run `./install.sh`.
+  and run `./install.sh`, then add the new link to your phone.
 - It's **plain HTTP**, so someone who can watch your Wi-Fi traffic could read the link.
   That's fine on a home network you trust; don't run it on shared or public Wi-Fi.
 - The phone can only trigger a fixed set of actions (pointer, keys, typing, opening
@@ -167,8 +200,10 @@ so macOS keeps its permissions across rebuilds.
 
 ## Troubleshooting
 
-- **"Forbidden" on the phone:** the link is missing the secret part. Open the full
-  link the installer printed (it's also in `~/tv-remote/secret`).
+- **"Forbidden" on the phone:** the link is missing the secret part, or it's from an
+  old install. Run `./link.sh` on the Mac and add that link to the Home Screen again.
+- **The phone can't open the link at all:** check it's on the same Wi-Fi, and try
+  the IP-address link that `./link.sh` prints.
 - **Nothing happens when tapping:** check Privacy settings → Accessibility → TVRemote.
   After an ad-hoc-signed update, remove it there and add it again.
 - **Can't connect:** the Mac must be awake and on the same network; check

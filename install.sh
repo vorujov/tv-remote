@@ -84,10 +84,6 @@ restart_agent "$LABEL" "$PLIST"
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$DIR/secret" ] && break; sleep 0.5; done
 [ -s "$DIR/secret" ] || die "The server didn't start. See $DIR/server.log"
 
-port=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("port", 8765))' "$DIR/config.json" 2>/dev/null || echo 8765)
-host="$(scutil --get LocalHostName 2>/dev/null || hostname -s).local"
-secret=$(cat "$DIR/secret")
-
 cat <<EOF
 
 TV Remote is running.
@@ -98,11 +94,17 @@ TV Remote is running.
    (macOS may have opened these prompts already. On macOS 11–12 they are in
     System Preferences → Security & Privacy → Privacy.)
 
-2. On your phone (same Wi-Fi), open this link and add it to the Home Screen:
-   http://$host:$port/r/$secret/
+2. Set up your phone:
+EOF
+bash "$REPO/link.sh" | sed 's/^/   /'
+cat <<EOF
 
-   Anyone on your network who has this link can control this Mac. To change it,
-   delete $DIR/secret and run ./install.sh again.
+   Then add it to the Home Screen so it opens like an app:
+   iPhone (Safari):  Share → Add to Home Screen → Add
+   Android (Chrome): ⋮ menu → Add to Home screen (or Install app)
+
+   Show the link again any time with ./link.sh. For a new link, delete
+   $DIR/secret and run ./install.sh again.
 
 Log: $DIR/server.log
 EOF
