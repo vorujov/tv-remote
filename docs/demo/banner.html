@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- The README / social banner: the four phone screenshots side by side (1600×900, rendered at 2x). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TV Remote banner</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; }
+  body { background: radial-gradient(1200px 700px at 50% 0%, #1d1f3a 0%, #0b0b10 60%, #050507 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; color: #fff;
+    display: flex; flex-direction: column; align-items: center; }
+  h1 { margin-top: 54px; font-size: 52px; letter-spacing: -1.5px; font-weight: 800; }
+  p { margin-top: 10px; font-size: 22px; color: #a9abc0; }
+  .row { margin-top: 46px; display: flex; gap: 34px; align-items: flex-start; }
+  .phone { width: 300px; height: 649px; border-radius: 46px; padding: 10px; background: #1a1a1f;
+    box-shadow: 0 0 0 2px #2c2c33, 0 30px 70px rgba(0,0,0,.6); }
+  .phone img { display: block; width: 280px; height: 606px; border-radius: 37px; object-fit: cover; object-position: top; }
+  .label { margin-top: 16px; text-align: center; font-size: 18px; font-weight: 600; color: #c9cbe0; }
+</style>
+</head>
+<body>
+  <h1>Your old Mac, now a TV box</h1>
+  <p>Control it from your phone: no app, nothing to buy.</p>
+  <div class="row">
+    <div><div class="phone"><img src="../screenshots/home.png" alt=""></div><div class="label">Home</div></div>
+    <div><div class="phone"><img src="../screenshots/remote.png" alt=""></div><div class="label">Touchpad</div></div>
+    <div><div class="phone"><img src="../screenshots/player.png" alt=""></div><div class="label">Now Playing</div></div>
+    <div><div class="phone"><img src="../screenshots/tabs.png" alt=""></div><div class="label">Tabs</div></div>
+  </div>
+</body>
+</html>

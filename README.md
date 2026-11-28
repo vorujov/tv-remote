@@ -1,5 +1,7 @@
 # TV Remote
 
+![TV Remote on a phone: Home, Touchpad, Now Playing and Tabs screens](docs/screenshots/banner.png)
+
 Turn an old Mac plugged into a TV into a couch computer you control from your phone.
 No app to install on the phone, nothing third-party on the Mac: one Swift file that
 serves a web page to your phone over your home Wi-Fi.
@@ -25,6 +27,20 @@ and keyboard on the couch.
   ([Android TV control](#android-tv-control-optional)), a
   [Wi-Fi watchdog](#wi-fi-watchdog-optional) and a
   [display-mode tool](#display-mode-tool-optional).
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/home.png" width="200" alt="Home: live picture of the TV, search box, site tiles"></td>
+    <td><img src="docs/screenshots/remote.png" width="200" alt="Remote: touchpad, browser buttons and player keys"></td>
+    <td><img src="docs/screenshots/player.png" width="200" alt="Now Playing: big playback controls while a video is full screen"></td>
+    <td><img src="docs/screenshots/tabs.png" width="200" alt="Tabs: the browser tabs open on the TV"></td>
+  </tr>
+  <tr>
+    <td align="center">Home</td><td align="center">Remote</td><td align="center">Now Playing</td><td align="center">Tabs</td>
+  </tr>
+</table>
+
+*Screenshots use made-up demo content; see [Preview without a Mac](#preview-without-a-mac).*
 
 ## Requirements
 
@@ -197,6 +213,21 @@ whole phone app (no framework); `tools/make_page.py` inlines the icons into it.
 
 The server is signed with a self-signed identity kept in `~/tv-remote/signing.keychain-db`,
 so macOS keeps its permissions across rebuilds.
+
+## Preview without a Mac
+
+`tools/demo_server.py` serves the phone page with a fake Mac behind it: actions are
+ignored, and the TV picture and tabs are made-up demo content (`docs/demo`). It's handy
+for working on the UI from any computer:
+
+```bash
+python3 -I tools/demo_server.py      # then open http://127.0.0.1:8766/r/home/
+```
+
+Other scenes: `/r/remote/`, `/r/tabs/`, `/r/player/`, `/r/typing/`. To regenerate the
+README screenshots (Google Chrome and Node 22+), run `node tools/screenshots.mjs`
+while the demo server is running. The banner is `docs/demo/banner.html` rendered at
+1600×900 @2x.
 
 ## Troubleshooting
 
