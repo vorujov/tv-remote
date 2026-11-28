@@ -1,0 +1,21 @@
+# Build output (install.sh builds into ~/tv-remote, but keep stray local builds out too)
+/TVRemote
+/TVRemote.new
+/remote.html
+/display-mode
+*.o
+
+# Never commit a real install's private files
+secret
+config.json
+sites.json
+tv.json
+*.keychain-db
+.signing-pass
+.signing-id
+adbkey
+adbkey.pub
+adb
+*.log
+
+.DS_Store

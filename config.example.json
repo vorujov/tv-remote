@@ -1,0 +1,8 @@
+{
+  "port": 8765,
+  "browser": "/Applications/Firefox.app",
+  "tv": {
+    "adb": "192.168.1.50:5555",
+    "input": "com.mediatek.tvinput/.hdmi.HDMIInputService/HW4"
+  }
+}

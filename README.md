@@ -1,0 +1,184 @@
+# TV Remote
+
+Turn an old Mac plugged into a TV into a couch computer you control from your phone.
+No app to install on the phone, nothing third-party on the Mac: one Swift file that
+serves a web page to your phone over your home Wi-Fi.
+
+Built for the Mac that Apple stopped updating and now lives behind the TV: you open
+websites, pick something to watch, and play it full screen. This replaces the mouse
+and keyboard on the couch.
+
+## What it does
+
+- **Home:** a live picture of what's on the TV. Tap it to jump to the remote (and,
+  with an Android TV, to switch the TV to the Mac's input). One box for a search or a
+  web address, and tiles for your favourite sites.
+- **Remote:** a touchpad (drag to move, tap to click, two fingers to scroll), back /
+  forward / reload / new tab / close tab, and player keys: play-pause, ±seek, full screen.
+- **Keyboard that appears by itself:** click into a search box on the TV and your
+  phone's keyboard opens. What you type shows up live on the TV.
+- **Tabs:** see what's open in the browser, switch to a tab or close it. Handy for
+  the pop-up tabs video sites like to open.
+- **Now Playing:** when a video goes full screen, the phone switches to big
+  playback controls.
+- **Optional:** switch an Android TV to the Mac's HDMI input
+  ([Android TV control](#android-tv-control-optional)), a
+  [Wi-Fi watchdog](#wi-fi-watchdog-optional) and a
+  [display-mode tool](#display-mode-tool-optional).
+
+## Requirements
+
+- A Mac on **macOS 11 Big Sur or later**. Tested on a 2014 MacBook Pro (Intel) with Big
+  Sur and Firefox. Newer macOS versions and Apple silicon should work but are untested;
+  reports welcome.
+- Apple's Command Line Tools (`xcode-select --install`): the installer compiles the
+  server on your Mac.
+- A browser on the Mac. **Firefox is recommended** (it still gets updates on old macOS,
+  and the tab list and auto-keyboard are tested with it). Chrome and Safari may work.
+- A phone on the same Wi-Fi. Tested on iPhone Safari; any modern mobile browser should do.
+
+## Install
+
+On the TV Mac:
+
+```bash
+git clone https://github.com/<you>/tv-remote.git
+cd tv-remote
+./install.sh
+```
+
+The installer builds everything into `~/tv-remote`, starts the server at login, and
+prints a link like `http://your-mac.local:8765/r/<secret>/`. Then:
+
+1. **On the Mac, allow it once** (macOS asks; you can also do it in Privacy settings):
+   - **Accessibility → TVRemote**, so it can move the pointer and press keys.
+   - **Screen Recording → TVRemote**, for the live picture (optional).
+2. **On the phone,** open the link, then *Share → Add to Home Screen*. It launches like an app.
+
+To update, `git pull` and run `./install.sh` again; permissions stay granted.
+To remove it, run `./uninstall.sh` (add `--purge` to also delete `~/tv-remote`).
+
+### Make the Mac TV-friendly
+
+These are one-time macOS settings, not part of the installer:
+
+- **Don't sleep:** the remote can't wake a sleeping Mac.
+  `sudo pmset -c sleep 0 displaysleep 30` keeps it awake on power and lets the screen
+  sleep. If the lid stays closed, the Mac sleeps whenever the TV is off; to stop that,
+  run `sudo pmset -a disablesleep 1` (undo with `0`).
+- **Log in automatically** and add your browser to *Login Items*, so power-on goes
+  straight to a browser with the remote ready.
+- **An ad blocker** such as uBlock Origin makes video sites far easier to use from a couch.
+
+## Settings
+
+`~/tv-remote/config.json` (every key is optional; see `config.example.json`):
+
+| Key | Meaning | Default |
+|---|---|---|
+| `port` | Port the server listens on | `8765` |
+| `browser` | Path of the browser app the remote drives | Firefox if installed, else Safari |
+| `tv` | Android TV control, see below | off |
+
+Your site tiles are edited from the phone and saved in `~/tv-remote/sites.json`.
+After changing `config.json`, restart the server:
+`launchctl kickstart -k gui/$(id -u)/com.tvremote.server`.
+
+## Security
+
+Read this before installing:
+
+- The server listens on your **local network only**. Connections from public
+  addresses are refused.
+- Every request must carry a random 128-bit secret in the URL. **Anyone on your
+  network who has the link can control the Mac**: mouse, keyboard and seeing the
+  screen. Treat the link like a password. To get a new one, delete `~/tv-remote/secret`
+  and run `./install.sh`.
+- It's **plain HTTP**, so someone who can watch your Wi-Fi traffic could read the link.
+  That's fine on a home network you trust; don't run it on shared or public Wi-Fi.
+- The phone can only trigger a fixed set of actions (pointer, keys, typing, opening
+  http(s) links in the browser, browser tabs). It cannot run commands on the Mac.
+- macOS asks you to grant Accessibility and Screen Recording yourself; the installer
+  can't grant them.
+
+## Android TV control (optional)
+
+If your TV runs Android TV / Google TV, the Mac can switch it to its own HDMI input over
+ADB (Android's debugging bridge). With it set up, tapping the TV picture on the Home
+screen also switches the TV to the Mac. Turning the TV **on** isn't possible on most
+TVs: they drop off the network when off.
+
+1. On the TV, enable **Developer options** (tap *Build* 7 times under *About*) and turn
+   on **Network debugging** (sometimes *ADB debugging*). Note the TV's IP address, and
+   ideally reserve it in your router so it doesn't change.
+2. On the Mac, install ADB from
+   [Google's SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+   (or `brew install android-platform-tools`), then run `adb connect <TV-IP>:5555`. On
+   the TV, tick **Always allow from this computer** and choose **Allow**.
+3. Find the input id of the HDMI port the Mac is plugged into:
+
+   ```bash
+   adb -s <TV-IP>:5555 shell dumpsys tv_input | grep -E "HDMIInputService|hdmi_port"
+   ```
+
+   Lines like `TvInputHardwareInfo {id=4, …, hdmi_port=1}` and
+   `…/.hdmi.HDMIInputService/HW4` mean HDMI 1 is `…HDMIInputService/HW4`.
+4. Add it to `~/tv-remote/config.json` and restart the server:
+
+   ```json
+   { "tv": { "adb": "192.168.1.50:5555", "input": "com.mediatek.tvinput/.hdmi.HDMIInputService/HW4" } }
+   ```
+
+   If `adb` isn't in `~/tv-remote/adb`, `/opt/homebrew/bin` or `/usr/local/bin`, add
+   `"adbPath": "/path/to/adb"` inside `tv`.
+
+## Wi-Fi watchdog (optional)
+
+Some old Macs' 5 GHz Wi-Fi gets stuck at about 2 Mbps after a while, and videos stall
+every few seconds until Wi-Fi is turned off and on. `extras/wifi-watch` checks every 10
+minutes and reconnects only when two speed tests in a row are slow. It uses no data
+while the link looks healthy, plus a 2 MB test download once an hour.
+
+```bash
+./extras/wifi-watch/install.sh            # --uninstall to remove
+```
+
+## Display-mode tool (optional)
+
+Many older Macs drive a 4K TV at 4K **30 Hz**. 1080p **60 Hz** looks smoother and is
+lighter on an old graphics chip. `extras/display-mode` lists and sets modes:
+
+```bash
+swiftc -O extras/display-mode/DisplayMode.swift -o display-mode
+./display-mode list
+./display-mode set 1920 1080 60
+```
+
+## How it works
+
+`server/TVRemote.swift` is a small HTTP server (Network.framework) run as a LaunchAgent.
+It turns the page's actions into pointer and keyboard events (Quartz `CGEvent`),
+reads the browser's tabs and the focused text box through the Accessibility API, and
+sends a small JPEG of the screen for the live picture. `web/remote.src.html` is the
+whole phone app (no framework); `tools/make_page.py` inlines the icons into it.
+
+The server is signed with a self-signed identity kept in `~/tv-remote/signing.keychain-db`,
+so macOS keeps its permissions across rebuilds.
+
+## Troubleshooting
+
+- **"Forbidden" on the phone:** the link is missing the secret part. Open the full
+  link the installer printed (it's also in `~/tv-remote/secret`).
+- **Nothing happens when tapping:** check Privacy settings → Accessibility → TVRemote.
+  After an ad-hoc-signed update, remove it there and add it again.
+- **Can't connect:** the Mac must be awake and on the same network; check
+  `~/tv-remote/server.log`.
+- **Videos stall:** test the Mac's own download speed; see the Wi-Fi watchdog.
+
+## Credits
+
+Icons by [Reicon](https://reicon.dev) (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+[MIT](LICENSE)
