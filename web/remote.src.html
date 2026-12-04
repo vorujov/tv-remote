@@ -86,6 +86,13 @@
   }
   .wordmark .logo svg { width: 17px; height: 17px; color: var(--text); }
   .status { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+  .head-right { display: flex; align-items: center; gap: 12px; }
+  .power-btn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); border: 1px solid var(--line); color: var(--text-2); }
+  .power-btn svg { width: 20px; height: 20px; }
+  .power-btn:active { background: var(--press); }
+  .power-btn.armed { background: var(--bad); border-color: var(--bad); color: var(--text); }
+  .power-btn.busy { opacity: .55; pointer-events: none; }
+  .power-btn[hidden] { display: none; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
   .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
   .dot.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
@@ -196,9 +203,18 @@
   .key.ghost { background: transparent; color: var(--text-2); }
   .key:active { background: var(--press); transform: scale(.92); }
   .key.big { width: 74px; height: 74px; border: 0; background: var(--text); color: var(--bg); box-shadow: 0 10px 28px rgba(255,255,255,.12); }
-  .pp { display: flex; align-items: center; gap: 1px; }
-  .pp svg { width: 24px; height: 24px; }
-  .pp svg + svg { width: 20px; height: 20px; }
+  /* Play/pause shows one icon: pause while something plays, play otherwise. */
+  .pp { display: flex; align-items: center; }
+  .pp svg { width: 26px; height: 26px; }
+  .pp .ic-pause, body[data-playing="1"] .pp .ic-play { display: none; }
+  body[data-playing="1"] .pp .ic-pause { display: block; }
+
+  /* TV volume (Android TV over ADB) */
+  .vol { flex: none; height: 50px; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+  .vol button { flex: 1; height: 100%; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--text-2); font-size: 12px; font-weight: 600; }
+  .vol button:active, .vol button.held { background: var(--press); color: var(--text); }
+  .vol .label { color: var(--muted); }
+  .vol[hidden] { display: none; }
   body[data-mode="player"] .fs-enter, body:not([data-mode="player"]) .fs-exit { display: none; }
 
   /* ================= Tabs ================= */
@@ -226,6 +242,8 @@
   }
   .primary-btn:active { transform: scale(.98); }
   .empty-note { color: var(--muted); text-align: center; padding: 40px 20px; }
+  .reopen-btn { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px auto 0; padding: 10px 16px; color: var(--text-2); }
+  .reopen-btn svg { width: 18px; height: 18px; }
 
   /* ================= Mini player + tab bar ================= */
   #mini {
@@ -274,8 +292,8 @@
   #player .pbtn svg { width: 34px; height: 34px; }
   #player .pbtn:active { background: var(--press); }
   #player .pbig { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--bg); }
-  #player .pbig .pp svg { width: 32px; height: 32px; }
-  #player .pbig .pp svg + svg { width: 28px; height: 28px; }
+  #player .pbig .pp svg { width: 36px; height: 36px; }
+  #player .vol { margin-bottom: 10px; height: 54px; }
   #player .pbig:active { transform: scale(.94); }
   #player .secondary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   #player .sbtn {
@@ -360,13 +378,23 @@
   <div class="statusbar"></div>
   <!--ICONS-->
   <!-- icons used from script: #ri-plus-o #ri-x-o -->
+  <!-- Own icons, drawn to match Reicon's outline style -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="tv-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v7.5"/><path d="M7 6.3a7.5 7.5 0 1 0 10 0"/></symbol>
+    <symbol id="tv-vol-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5h3l4.5-3.8v12.6L6.5 14.5h-3z"/><path d="M15 12h5.5"/></symbol>
+    <symbol id="tv-vol-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5h3l4.5-3.8v12.6L6.5 14.5h-3z"/><path d="M15 12h5.5M17.75 9.25v5.5"/></symbol>
+    <symbol id="tv-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5h3l4.5-3.8v12.6L6.5 14.5h-3z"/><path d="M15.5 9.5l4.5 5M20 9.5l-4.5 5"/></symbol>
+  </svg>
 
   <!-- ===================== HOME ===================== -->
   <section class="view with-mini active" id="view-home">
     <div class="scroll" id="homeScroll">
       <div class="home-head">
         <div class="wordmark"><span class="logo"><svg class="i"><use href="#ri-remote2-f"/></svg></span>TV</div>
-        <div class="status"><span class="dot" id="dot"></span><span id="statusText">Connecting</span></div>
+        <div class="head-right">
+          <div class="status"><span class="dot" id="dot"></span><span id="statusText">Connecting</span></div>
+          <button class="power-btn" id="tvPower" hidden aria-label="Turn the TV off"><svg class="i"><use href="#tv-power"/></svg></button>
+        </div>
       </div>
       <div class="banner" id="axBanner">The Mac hasn't allowed control yet. On the Mac, open Privacy settings → <b>Accessibility</b> and turn on <b>TVRemote</b>.</div>
       <div class="banner" id="scBanner">To see the TV here: on the Mac, open Privacy settings → <b>Screen Recording</b> and turn on <b>TVRemote</b>.</div>
@@ -408,11 +436,16 @@
         <button data-a="newtab" aria-label="New tab"><svg class="i"><use href="#ri-add-o"/></svg></button>
         <button data-a="closetab" aria-label="Close tab"><svg class="i"><use href="#ri-x-square-o"/></svg></button>
       </div>
+      <div class="vol" role="group" aria-label="TV volume" hidden>
+        <button data-vol="tvvoldown" aria-label="Volume down"><svg class="i"><use href="#tv-vol-down"/></svg></button>
+        <button data-vol="tvmute" aria-label="Mute"><svg class="i"><use href="#tv-mute"/></svg></button>
+        <button data-vol="tvvolup" aria-label="Volume up"><svg class="i"><use href="#tv-vol-up"/></svg></button>
+      </div>
       <button class="typing-cta" id="typeCta"><svg class="i"><use href="#ri-keyboard-o"/></svg><span class="caret"></span>Type on the TV…</button>
       <div class="transport" role="group" aria-label="Player">
         <button class="key ghost" id="typeBtn" aria-label="Keyboard"><svg class="i"><use href="#ri-keyboard-o"/></svg></button>
         <button class="key" data-a="seekback" aria-label="Rewind"><svg class="i"><use href="#ri-rewind-f"/></svg></button>
-        <button class="key big" data-a="playpause" aria-label="Play or pause"><span class="pp"><svg class="i"><use href="#ri-play-f"/></svg><svg class="i"><use href="#ri-pause-f"/></svg></span></button>
+        <button class="key big" data-a="playpause" aria-label="Play or pause"><span class="pp"><svg class="i ic-play"><use href="#ri-play-f"/></svg><svg class="i ic-pause"><use href="#ri-pause-f"/></svg></span></button>
         <button class="key" data-a="seekfwd" aria-label="Fast forward"><svg class="i"><use href="#ri-fast-forward-f"/></svg></button>
         <button class="key ghost" data-fs aria-label="Full screen"><svg class="i fs-enter"><use href="#ri-fullscreen-o"/></svg><svg class="i fs-exit"><use href="#ri-exit-fullscreen-o"/></svg></button>
       </div>
@@ -425,6 +458,7 @@
       <div class="tabs-head"><h1>On the TV</h1><span class="count" id="tabCount"></span></div>
       <div class="tablist" id="tabList"></div>
       <button class="primary-btn" id="newTabBtn"><svg class="i"><use href="#ri-add-o"/></svg>New tab</button>
+      <button class="link-btn reopen-btn" id="reopenTabBtn"><svg class="i"><use href="#ri-refresh-o"/></svg>Reopen closed tab</button>
     </div>
   </section>
 
@@ -432,7 +466,7 @@
   <button id="mini" aria-label="Now playing">
     <span class="thumb"><img id="miniImg" alt=""></span>
     <span class="txt"><div class="t" id="miniTitle"></div><div class="s" id="miniSub"></div></span>
-    <span class="mbtn" id="miniPlay" role="button" aria-label="Play or pause"><span class="pp"><svg class="i"><use href="#ri-play-f"/></svg><svg class="i"><use href="#ri-pause-f"/></svg></span></span>
+    <span class="mbtn" id="miniPlay" role="button" aria-label="Play or pause"><span class="pp"><svg class="i ic-play"><use href="#ri-play-f"/></svg><svg class="i ic-pause"><use href="#ri-pause-f"/></svg></span></span>
   </button>
 
   <nav class="tabbar" aria-label="Sections">
@@ -447,8 +481,13 @@
     <div class="info"><div class="t" id="playerTitle"></div><div class="s" id="playerSub"></div></div>
     <div class="controls">
       <button class="pbtn" data-a="seekback" aria-label="Rewind"><svg class="i"><use href="#ri-rewind-f"/></svg></button>
-      <button class="pbig" data-a="playpause" aria-label="Play or pause"><span class="pp"><svg class="i"><use href="#ri-play-f"/></svg><svg class="i"><use href="#ri-pause-f"/></svg></span></button>
+      <button class="pbig" data-a="playpause" aria-label="Play or pause"><span class="pp"><svg class="i ic-play"><use href="#ri-play-f"/></svg><svg class="i ic-pause"><use href="#ri-pause-f"/></svg></span></button>
       <button class="pbtn" data-a="seekfwd" aria-label="Fast forward"><svg class="i"><use href="#ri-fast-forward-f"/></svg></button>
+    </div>
+    <div class="vol" role="group" aria-label="TV volume" hidden>
+      <button data-vol="tvvoldown" aria-label="Volume down"><svg class="i"><use href="#tv-vol-down"/></svg></button>
+      <button data-vol="tvmute" aria-label="Mute"><svg class="i"><use href="#tv-mute"/></svg><span class="label">TV volume</span></button>
+      <button data-vol="tvvolup" aria-label="Volume up"><svg class="i"><use href="#tv-vol-up"/></svg></button>
     </div>
     <div class="secondary">
       <button class="sbtn" data-fs><svg class="i fs-enter"><use href="#ri-fullscreen-o"/></svg><svg class="i fs-exit"><use href="#ri-exit-fullscreen-o"/></svg><span class="fs-enter">Full screen</span><span class="fs-exit">Exit full</span></button>
@@ -596,9 +635,17 @@
       list.appendChild(b);
     });
   }
+  // Whether something plays on the TV (macOS's Now Playing), so play/pause shows one icon.
+  let playingSetAt = 0;
+  function setPlaying(p, fromTap = false) {
+    if (!fromTap && Date.now() - playingSetAt < 1500) return;   // let a tap's guess settle first
+    if (fromTap) playingSetAt = Date.now();
+    if (p === true || p === false) document.body.dataset.playing = p ? '1' : '0';
+  }
   function applyTv(info) {
     if (!info || !Array.isArray(info.tabs)) return;
     tv = info;
+    if ('playing' in info) setPlaying(info.playing);
     if (info.mode) setMode(info.mode);
     renderNow(); renderTabs();
   }
@@ -627,8 +674,12 @@
 
   // ================= Buttons =================
   document.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => send({ a: b.dataset.a })));
+  const flipPlaying = () => setPlaying(document.body.dataset.playing !== '1', true);
+  document.querySelectorAll('[data-a="playpause"]').forEach(b => b.addEventListener('click', flipPlaying));
+  $('miniPlay').addEventListener('click', flipPlaying);
   document.querySelectorAll('[data-fs]').forEach(b => b.addEventListener('click', () => send({ a: mode === 'player' ? 'esc' : 'fullscreen' })));
   $('newTabBtn').addEventListener('click', () => { send({ a: 'google' }); toast('New tab on TV'); });
+  $('reopenTabBtn').addEventListener('click', () => { send({ a: 'reopentab' }); toast('Reopened the last closed tab'); });
 
   // ================= Search / address =================
   const sInput = $('searchInput');
@@ -713,6 +764,55 @@
     } catch (e) {}
   }
 
+  async function tvCall(a) {
+    try {
+      const r = await fetch('api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a }) });
+      setStatus(true);
+      const j = await r.json().catch(() => ({}));
+      return { ok: r.ok, ...j };
+    } catch (e) { setStatus(false); return { ok: false, error: "Can't reach the Mac" }; }
+  }
+
+  // TV volume: tap for one step, hold to keep going. A new step goes out only after the
+  // last one landed, so letting go stops at once instead of draining a queue.
+  document.querySelectorAll('[data-vol]').forEach(b => {
+    let holding = false, timer = null, busy = false;
+    const step = async () => {
+      if (busy) return;
+      busy = true;
+      const r = await tvCall(b.dataset.vol);
+      busy = false;
+      if (!r.ok) { stop(); toast(r.error || "The TV didn't respond", 3500); }
+    };
+    const stop = () => { holding = false; clearInterval(timer); b.classList.remove('held'); };
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      holding = true; b.classList.add('held'); step();
+      if (b.dataset.vol !== 'tvmute') timer = setInterval(() => { if (holding) step(); }, 220);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+
+  // TV power: two taps, so a stray touch never turns the TV off mid-film.
+  let powerArmedUntil = 0;
+  $('tvPower').addEventListener('click', async () => {
+    const b = $('tvPower');
+    if (Date.now() > powerArmedUntil) {
+      powerArmedUntil = Date.now() + 3000;
+      b.classList.add('armed');
+      toast('Tap again to turn the TV off', 3000);
+      setTimeout(() => { if (Date.now() > powerArmedUntil) b.classList.remove('armed'); }, 3100);
+      return;
+    }
+    powerArmedUntil = 0;
+    b.classList.remove('armed'); b.classList.add('busy');
+    const r = await tvCall('tvpower');
+    b.classList.remove('busy');
+    if (!r.ok) toast(r.error || "The TV didn't respond", 4500);
+    else toast(r.on === false ? 'TV off. Playback paused.' : 'TV on', 2500);
+  });
+
   async function loadState() {
     try {
       const r = await fetch('state', { cache: 'no-store' });
@@ -722,6 +822,8 @@
       $('axBanner').classList.toggle('show', !s.accessibility);
       $('scBanner').classList.toggle('show', !s.screen);
       tvReady = !!s.tv;
+      $('tvPower').hidden = !tvReady;
+      document.querySelectorAll('.vol').forEach(v => { v.hidden = !tvReady; });
       if (s.browser) browserName = s.browser;
       if (JSON.stringify(s.sites || []) !== JSON.stringify(sites)) { sites = s.sites || []; renderSites(); }
     } catch (e) { setStatus(false); }
@@ -784,6 +886,8 @@
       if (r.status === 403) { $('scBanner').classList.add('show'); next = 8000; }
       else if (r.ok) {
         setMode(r.headers.get('X-Mode') || 'browse');
+        const pl = r.headers.get('X-Playing');
+        if (pl) setPlaying(pl === '1');
         const url = URL.createObjectURL(await r.blob());
         const probe = new Image();
         probe.onload = () => {

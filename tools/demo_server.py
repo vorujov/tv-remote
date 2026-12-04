@@ -97,16 +97,17 @@ class Handler(BaseHTTPRequestHandler):
         if rest == "":
             return self.send(200, "text/html; charset=utf-8", Handler.page)
         if rest == "state":
-            body = {"sites": SITES, "accessibility": True, "screen": True, "tv": False, "browser": "Firefox"}
+            body = {"sites": SITES, "accessibility": True, "screen": True, "tv": True, "browser": "Firefox"}
             return self.send(200, "application/json", json.dumps(body).encode())
         if rest == "tv":
             body = {"running": True, "tabs": TABS, "title": TABS[0]["title"],
                     "url": "https://films.example/watch/coastline", "mode": mode,
-                    "text": mode == "typing", "full": mode == "player"}
+                    "text": mode == "typing", "full": mode == "player", "playing": mode == "player"}
             return self.send(200, "application/json", json.dumps(body).encode())
         if rest == "screen.jpg":
             img = ROOT / "docs/demo" / ("tv-player.jpg" if mode == "player" else "tv-browse.jpg")
-            return self.send(200, "image/jpeg", img.read_bytes(), {"X-Mode": mode, "X-Display": "1"})
+            return self.send(200, "image/jpeg", img.read_bytes(),
+                             {"X-Mode": mode, "X-Display": "1", "X-Playing": "1" if mode == "player" else "0"})
         if rest == "icon.png":
             return self.send(200, "image/png", (ROOT / "web/icon.png").read_bytes())
         return self.send(404, "text/plain", b"Not found\n")

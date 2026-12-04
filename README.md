@@ -19,12 +19,13 @@ and keyboard on the couch.
   forward / reload / new tab / close tab, and player keys: play-pause, ±seek, full screen.
 - **Keyboard that appears by itself:** click into a search box on the TV and your
   phone's keyboard opens. What you type shows up live on the TV.
-- **Tabs:** see what's open in the browser, switch to a tab or close it. Handy for
-  the pop-up tabs video sites like to open.
+- **Tabs:** see what's open in the browser, switch to a tab or close it, and reopen
+  one closed by mistake. Handy for the pop-up tabs video sites like to open.
 - **Now Playing:** when a video goes full screen, the phone switches to big
-  playback controls.
-- **Optional:** switch an Android TV to the Mac's HDMI input
-  ([Android TV control](#android-tv-control-optional)), a
+  playback controls. Play/pause shows what will happen: pause while something plays.
+- **Optional, with an Android TV:** turn the TV off (pausing what's playing first),
+  TV volume and mute, and switching the TV to the Mac's HDMI input
+  ([Android TV control](#android-tv-control-optional)). Also a
   [Wi-Fi watchdog](#wi-fi-watchdog-optional) and a
   [display-mode tool](#display-mode-tool-optional).
 
@@ -152,10 +153,17 @@ Read this before installing:
 
 ## Android TV control (optional)
 
-If your TV runs Android TV / Google TV, the Mac can switch it to its own HDMI input over
-ADB (Android's debugging bridge). With it set up, tapping the TV picture on the Home
-screen also switches the TV to the Mac. Turning the TV **on** isn't possible on most
-TVs: they drop off the network when off.
+If your TV runs Android TV / Google TV, the Mac can control it over ADB (Android's
+debugging bridge). With it set up:
+
+- Tapping the TV picture on the Home screen also switches the TV to the Mac's input.
+- A **power button** on the Home screen (tap twice) pauses what's playing and turns the
+  TV off.
+- **Volume and mute** buttons appear on the Remote and Now Playing screens.
+
+Turning the TV **on** isn't possible on most TVs: they drop off the network when off,
+so the power button can't wake them. And the phone's own volume buttons can't be used:
+iOS and Android don't let web pages read them.
 
 1. On the TV, enable **Developer options** (tap *Build* 7 times under *About*) and turn
    on **Network debugging** (sometimes *ADB debugging*). Note the TV's IP address, and
@@ -180,6 +188,18 @@ TVs: they drop off the network when off.
 
    If `adb` isn't in `~/tv-remote/adb`, `/opt/homebrew/bin` or `/usr/local/bin`, add
    `"adbPath": "/path/to/adb"` inside `tv`.
+5. Optional, **instant volume.** By default each volume step runs Android's `input`
+   command, which takes about a second. A direct call to the TV's audio service takes
+   about 0.1 s, but its number differs between Android versions (`8` on an Android 10
+   Xiaomi TV). To find yours, try a number and see whether the volume moves:
+
+   ```bash
+   adb -s <TV-IP>:5555 shell service call audio 8 i32 1 i32 -2147483648 i32 1 s16 com.android.shell s16 test
+   ```
+
+   (`i32 1` raises, `i32 -1` lowers.) If the volume bar appears, add
+   `"volumeTransaction": 8` inside `tv`. If not, leave it out; volume still works,
+   just slower.
 
 ## Wi-Fi watchdog (optional)
 

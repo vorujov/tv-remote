@@ -26,6 +26,10 @@ struct TVConfig: Codable {
     let adb: String       // "192.168.1.50:5555"
     let input: String     // the TV's input id for the Mac's HDMI port, e.g. "com.mediatek.tvinput/.hdmi.HDMIInputService/HW4"
     let adbPath: String?  // defaults to ~/tv-remote/adb, then Homebrew's adb
+    /// Optional, for instant volume: the TV's binder transaction number for
+    /// IAudioService.adjustSuggestedStreamVolume (8 on many Android 10 TVs). Without it, volume
+    /// goes through `input keyevent`, which works everywhere but takes about a second a step.
+    let volumeTransaction: Int?
 }
 
 struct Config: Codable {
@@ -149,8 +153,9 @@ func moveMouse(dx: Double, dy: Double) {
     var p = cursorLocation()
     p.x = min(max(p.x + CGFloat(dx), bounds.minX), bounds.maxX - 1)
     p.y = min(max(p.y + CGFloat(dy), bounds.minY), bounds.maxY - 1)
-    CGEvent(mouseEventSource: eventSource, mouseType: .mouseMoved,
-            mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+    let e = CGEvent(mouseEventSource: eventSource, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)
+    e?.flags = []
+    e?.post(tap: .cghidEventTap)
 }
 
 func click(count: Int, right: Bool = false) {
@@ -161,14 +166,17 @@ func click(count: Int, right: Bool = false) {
         let e = CGEvent(mouseEventSource: eventSource, mouseType: type,
                         mouseCursorPosition: p, mouseButton: button)
         e?.setIntegerValueField(.mouseEventClickState, value: Int64(max(1, min(count, 3))))
+        e?.flags = []   // a plain click, never Cmd-click (which would open links in new tabs)
         e?.post(tap: .cghidEventTap)
     }
 }
 
 func scroll(dy: Double) {
     let v = Int32(max(-2000, min(2000, dy)))
-    CGEvent(scrollWheelEvent2Source: eventSource, units: .pixel, wheelCount: 1,
-            wheel1: v, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+    let e = CGEvent(scrollWheelEvent2Source: eventSource, units: .pixel, wheelCount: 1,
+                    wheel1: v, wheel2: 0, wheel3: 0)
+    e?.flags = []
+    e?.post(tap: .cghidEventTap)
 }
 
 enum Key: CGKeyCode {
@@ -176,12 +184,31 @@ enum Key: CGKeyCode {
          f = 3, w = 13, r = 15, leftBracket = 33, rightBracket = 30, tab = 48, delete = 51, l = 37, t = 17
 }
 
+/// The modifier keys, with their own key codes: a shortcut presses them down and lets them up
+/// like a person would. Setting only the flags on the letter key left macOS believing Cmd was
+/// still held, so later clicks became Cmd-clicks.
+let modifierKeys: [(flag: CGEventFlags, code: CGKeyCode)] =
+    [(.maskCommand, 55), (.maskShift, 56), (.maskAlternate, 58), (.maskControl, 59)]
+
+func postKey(_ code: CGKeyCode, down: Bool, flags: CGEventFlags, modifier: Bool = false) {
+    let e = CGEvent(keyboardEventSource: eventSource, virtualKey: code, keyDown: down)
+    if modifier { e?.type = .flagsChanged }
+    e?.flags = flags
+    e?.post(tap: .cghidEventTap)
+}
+
 func press(_ key: Key, _ flags: CGEventFlags = []) {
-    for down in [true, false] {
-        let e = CGEvent(keyboardEventSource: eventSource, virtualKey: key.rawValue, keyDown: down)
-        e?.flags = flags
-        e?.post(tap: .cghidEventTap)
-    }
+    let mods = modifierKeys.filter { flags.contains($0.flag) }
+    var held: CGEventFlags = []
+    for m in mods { held.insert(m.flag); postKey(m.code, down: true, flags: held, modifier: true) }
+    postKey(key.rawValue, down: true, flags: held)
+    postKey(key.rawValue, down: false, flags: held)
+    for m in mods.reversed() { held.remove(m.flag); postKey(m.code, down: false, flags: held, modifier: true) }
+}
+
+/// Lets go of every modifier key, in case something left one held down.
+func releaseModifiers() {
+    for m in modifierKeys { postKey(m.code, down: false, flags: [], modifier: true) }
 }
 
 func typeText(_ text: String) {
@@ -192,11 +219,56 @@ func typeText(_ text: String) {
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: eventSource, virtualKey: 0, keyDown: down)
             e?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+            e?.flags = []
             e?.post(tap: .cghidEventTap)
         }
         i += 16
         usleep(8000)
     }
+}
+
+// MARK: - Now Playing (macOS's media session: what the browser reports it is playing)
+
+/// MediaRemote is a private framework, loaded at run time: if it's missing or refuses us
+/// (macOS 15.4+ limits it to Apple's own apps), these return nil and callers fall back.
+let mediaRemote = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY)
+let mrSendCommand: (@convention(c) (UInt32, CFDictionary?) -> Bool)? = {
+    guard let h = mediaRemote, let s = dlsym(h, "MRMediaRemoteSendCommand") else { return nil }
+    return unsafeBitCast(s, to: (@convention(c) (UInt32, CFDictionary?) -> Bool).self)
+}()
+let mrIsPlaying: (@convention(c) (DispatchQueue, @escaping @convention(block) (Bool) -> Void) -> Void)? = {
+    guard let h = mediaRemote, let s = dlsym(h, "MRMediaRemoteGetNowPlayingApplicationIsPlaying") else { return nil }
+    return unsafeBitCast(s, to: (@convention(c) (DispatchQueue, @escaping @convention(block) (Bool) -> Void) -> Void).self)
+}()
+let mediaQueue = DispatchQueue(label: "tvremote.media")
+
+var mediaSilentUntil = Date.distantPast   // after an unanswered question, stop asking for a while
+
+/// Whether something is playing right now, or nil if macOS won't say.
+func mediaIsPlaying() -> Bool? {
+    guard let ask = mrIsPlaying, Date() >= mediaSilentUntil else { return nil }
+    let done = DispatchSemaphore(value: 0)
+    let lock = NSLock()
+    var answer: Bool?
+    ask(mediaQueue) { playing in lock.lock(); answer = playing; lock.unlock(); done.signal() }
+    guard done.wait(timeout: .now() + 0.4) == .success else {
+        mediaSilentUntil = Date().addingTimeInterval(60)
+        return nil
+    }
+    lock.lock(); defer { lock.unlock() }
+    return answer
+}
+
+/// Pauses whatever is playing (never starts anything). Returns false if it can't tell.
+func pauseMedia() -> Bool {
+    switch mediaIsPlaying() {
+    case false?: return true                                   // nothing to pause
+    case true?: if let send = mrSendCommand, send(1, nil) { return true }   // 1 = pause
+    case nil: break
+    }
+    // Fallback: a full-screen video is almost certainly playing, and Space pauses it.
+    if frontWindowIsFullScreen() { ensureBrowserFront(); press(.space); return true }
+    return false
 }
 
 /// True when the frontmost normal window covers a whole display (browser/video full screen).
@@ -504,8 +576,59 @@ func runADB(_ args: [String], timeout: TimeInterval = 8) -> (ok: Bool, out: Stri
 
 let tvQueue = DispatchQueue(label: "tvremote.tv")
 
-/// Switches the TV to the Mac's HDMI input. Returns an error to show on the phone, or nil.
-func tvSwitchToMac() -> String? {
+/// Runs a shell command on the TV. Tries the existing link first (fast, for volume taps),
+/// then reconnects once. Returns an error to show on the phone, or nil.
+func tvShell(_ args: [String]) -> String? {
+    guard let c = tvConfig else { return "The TV isn't set up" }
+    let quick = runADB(["-s", c.adb, "shell"] + args, timeout: 4)
+    if quick.ok { return nil }
+    if let err = tvConnect() { return err }
+    let r = runADB(["-s", c.adb, "shell"] + args, timeout: 5)
+    if !r.ok { log("tv shell \(args.joined(separator: " ")): \(r.out)"); return "The TV isn't answering" }
+    return nil
+}
+
+/// Android key codes the remote sends to the TV.
+enum TVKey: Int { case volumeUp = 24, volumeDown = 25, mute = 164, sleep = 223, wakeUp = 224 }
+
+/// Raises (1), lowers (-1) or toggles mute (101) on the TV, showing its volume bar.
+func tvVolume(_ direction: Int) -> String? {
+    if let code = tvConfig?.volumeTransaction, (1...200).contains(code) {
+        // A direct call to the audio service: ~0.1 s, where `input keyevent` starts a whole Java
+        // process each time. Args: direction, USE_DEFAULT_STREAM_TYPE, FLAG_SHOW_UI, caller.
+        return tvShell(["service", "call", "audio", String(code), "i32", String(direction),
+                        "i32", "-2147483648", "i32", "1", "s16", "com.android.shell", "s16", "tvremote"])
+    }
+    let key: TVKey = direction == 1 ? .volumeUp : direction == -1 ? .volumeDown : .mute
+    return tvShell(["input", "keyevent", String(key.rawValue)])
+}
+
+/// TV power button: on → pause what's playing, then turn the TV off.
+/// Asleep but still reachable → wake it on the Mac's input. Unreachable → it's off: most TVs
+/// drop off the network when off, so it can't be woken from here.
+func tvPower() -> (on: Bool?, error: String?) {
+    guard let c = tvConfig else { return (nil, "The TV isn't set up") }
+    if let err = tvConnect() {
+        return (nil, err.hasPrefix("Can't reach")
+            ? "The TV is off. Turn it on with its own remote; it can't be woken over the network." : err)
+    }
+    let power = runADB(["-s", c.adb, "shell", "dumpsys", "power"], timeout: 5)
+    guard power.ok else { return (nil, "The TV isn't answering") }
+    switch power.out.contains("mWakefulness=Awake") {
+    case true:
+        let paused = pauseMedia()
+        log("tv off: paused=\(paused)")
+        if let err = tvShell(["input", "keyevent", String(TVKey.sleep.rawValue)]) { return (true, err) }
+        return (false, nil)
+    case false:
+        if let err = tvShell(["input", "keyevent", String(TVKey.wakeUp.rawValue)]) { return (false, err) }
+        usleep(800_000)
+        return (true, tvSwitchToMac())
+    }
+}
+
+/// Connects to the TV's ADB if it isn't already. Returns an error to show on the phone, or nil.
+func tvConnect() -> String? {
     guard let c = tvConfig else { return "The TV isn't set up" }
     var conn = runADB(["connect", c.adb], timeout: 6)
     var state = runADB(["-s", c.adb, "get-state"], timeout: 4)
@@ -521,6 +644,13 @@ func tvSwitchToMac() -> String? {
         log("tv state: \(state.out)")
         return state.out.contains("unauthorized") ? "Allow debugging on the TV first" : "The TV isn't answering"
     }
+    return nil
+}
+
+/// Switches the TV to the Mac's HDMI input. Returns an error to show on the phone, or nil.
+func tvSwitchToMac() -> String? {
+    guard let c = tvConfig else { return "The TV isn't set up" }
+    if let err = tvConnect() { return err }
     let uri = "content://android.media.tv/passthrough/" + c.input.replacingOccurrences(of: "/", with: "%2F")
     let r = runADB(["-s", c.adb, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", uri], timeout: 6)
     if !r.ok || r.out.contains("Error") { log("tv switch: \(r.out)"); return "The TV didn't switch" }
@@ -530,7 +660,7 @@ func tvSwitchToMac() -> String? {
 // MARK: - Actions
 
 let browserActions: Set<String> = ["playpause", "fullscreen", "seekback", "seekfwd", "back", "forward",
-                                   "closetab", "nexttab", "reload", "esc", "go", "newtab"]
+                                   "closetab", "reopentab", "nexttab", "reload", "esc", "go", "newtab"]
 
 func handleAction(_ body: [String: Any]) -> (Int, [String: Any]) {
     guard let a = body["a"] as? String else { return (400, ["error": "missing action"]) }
@@ -561,6 +691,7 @@ func handleAction(_ body: [String: Any]) -> (Int, [String: Any]) {
     case "esc": press(.escape)
     case "newtab": press(.t, .maskCommand)
     case "closetab": press(.w, .maskCommand)
+    case "reopentab": press(.t, [.maskCommand, .maskShift])   // the browser's "reopen closed tab"
     case "nexttab": press(.tab, .maskControl)
     case "reload": press(.r, .maskCommand)
     case "enter": press(.enter)
@@ -645,6 +776,7 @@ func route(_ req: Request, reply: @escaping (Data) -> Void) {
         captureQueue.async {
             var info = browserInfo()
             info.merge(currentContext()) { a, _ in a }
+            if let playing = mediaIsPlaying() { info["playing"] = playing }
             DispatchQueue.main.async { reply(json(200, info)) }
         }
         return
@@ -678,16 +810,28 @@ func route(_ req: Request, reply: @escaping (Data) -> Void) {
         return
     }
 
-    // Switch the TV itself to the Mac's input — adb can take seconds, so it gets its own queue.
+    // The TV itself (input, power, volume) — adb can take seconds, so it gets its own queue.
     if req.method == "POST", path.hasSuffix("/api"), authorized(path),
        let body = try? JSONSerialization.jsonObject(with: req.body) as? [String: Any],
-       body["a"] as? String == "tvinput" {
-        wakeDisplay()
+       let a = body["a"] as? String, ["tvinput", "tvpower", "tvvolup", "tvvoldown", "tvmute"].contains(a) {
+        if a != "tvpower" { wakeDisplay() }
         tvQueue.async {
-            let err = tvSwitchToMac()
+            var out: [String: Any] = [:]
+            var err: String?
+            switch a {
+            case "tvinput": err = tvSwitchToMac()
+            case "tvpower":
+                let r = tvPower()
+                err = r.error
+                if let on = r.on { out["on"] = on }
+            case "tvvolup": err = tvVolume(1)
+            case "tvvoldown": err = tvVolume(-1)
+            default: err = tvVolume(101)
+            }
+            if let err = err { out["error"] = err }
             DispatchQueue.main.async {
-                log("action tvinput ok=\(err == nil)")
-                reply(err == nil ? json(200, [:]) : json(502, ["error": err!]))
+                log("action \(a) ok=\(err == nil)")
+                reply(json(err == nil ? 200 : 502, out))
             }
         }
         return
@@ -715,6 +859,7 @@ func route(_ req: Request, reply: @escaping (Data) -> Void) {
     captureQueue.async {
         let shot = screenCaptureAllowed() ? captureScreen(maxWidth: width) : nil
         let ctx = currentContext()
+        let playing = mediaIsPlaying()
         DispatchQueue.main.async {
             guard let shot = shot else {
                 reply(json(403, ["error": "screen recording not allowed"])); return
@@ -722,6 +867,7 @@ func route(_ req: Request, reply: @escaping (Data) -> Void) {
             var head = "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: \(shot.jpeg.count)\r\n"
             head += "Cache-Control: no-store\r\nConnection: keep-alive\r\nX-Display: \(shot.display)\r\n"
             head += "X-Mode: \(ctx["mode"] ?? "browse")\r\n"
+            if let p = playing { head += "X-Playing: \(p ? "1" : "0")\r\n" }
             if let c = shot.cursor { head += String(format: "X-Cursor: %.4f,%.4f\r\n", c.x, c.y) }
             reply(Data((head + "\r\n").utf8) + shot.jpeg)
         }
@@ -820,6 +966,7 @@ var clients: [ObjectIdentifier: Client] = [:]
 let trusted = AXIsProcessTrustedWithOptions(
     [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
 if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+releaseModifiers()   // in case an older version left a modifier key held
 log("starting on port \(port); browser: \(browserName); TV control: \(tvConfig != nil); "
     + "accessibility granted: \(trusted); screen picture allowed: \(CGPreflightScreenCaptureAccess())")
 
